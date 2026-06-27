@@ -1,0 +1,445 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  SUPER_ADMIN
+  DOCTOR
+  RECEPTIONIST
+  PATIENT
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  RESCHEDULED
+  NO_SHOW
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum ServiceCategory {
+  DENTAL
+  SKIN
+  HAIR
+  COSMETIC
+  LASER
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  phone         String?
+  role          Role      @default(PATIENT)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  patient      Patient?
+  doctor       Doctor?
+  notifications Notification[]
+  sentEmails   EmailLog[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model OtpToken {
+  id        String   @id @default(cuid())
+  email     String
+  otp       String
+  expires   DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Patient {
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  patientId       String     @unique @default(cuid())
+  dateOfBirth     DateTime?
+  gender          Gender?
+  bloodGroup      BloodGroup?
+  address         String?
+  city            String?
+  state           String?
+  pincode         String?
+  emergencyName   String?
+  emergencyPhone  String?
+  allergies       String?
+  chronicDiseases String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments   Appointment[]
+  medicalHistory MedicalHistory[]
+  prescriptions  Prescription[]
+  reports        Report[]
+  invoices       Invoice[]
+}
+
+model Doctor {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  doctorId        String  @unique @default(cuid())
+  qualification   String
+  specialization  String?
+  registrationNo  String  @unique
+  experience      Int     @default(0)
+  bio             String?
+  photo           String?
+  consultationFee Float   @default(0)
+  branchId        String?
+  isAvailable     Boolean @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch        Branch?            @relation(fields: [branchId], references: [id])
+  appointments  Appointment[]
+  slots         AvailabilitySlot[]
+  prescriptions Prescription[]
+  services      DoctorService[]
+}
+
+model Branch {
+  id       String  @id @default(cuid())
+  name     String
+  address  String
+  city     String
+  state    String
+  pincode  String
+  phone    String?
+  email    String?
+  mapUrl   String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  doctors      Doctor[]
+  appointments Appointment[]
+  slots        AvailabilitySlot[]
+}
+
+model Service {
+  id          String          @id @default(cuid())
+  name        String
+  slug        String          @unique
+  description String?
+  category    ServiceCategory
+  icon        String?
+  image       String?
+  price       Float?
+  duration    Int?
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  appointments   Appointment[]
+  doctorServices DoctorService[]
+}
+
+model DoctorService {
+  id        String @id @default(cuid())
+  doctorId  String
+  serviceId String
+
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, serviceId])
+}
+
+model AvailabilitySlot {
+  id        String    @id @default(cuid())
+  doctorId  String
+  branchId  String
+  date      DateTime
+  startTime String
+  endTime   String
+  isBooked  Boolean   @default(false)
+  isLocked  Boolean   @default(false)
+  lockedAt  DateTime?
+  lockedBy  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  doctor      Doctor      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch      Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  appointment Appointment?
+}
+
+model Appointment {
+  id                 String            @id @default(cuid())
+  appointmentNo      String            @unique @default(cuid())
+  patientId          String
+  doctorId           String
+  branchId           String
+  serviceId          String?
+  slotId             String?           @unique
+  date               DateTime
+  startTime          String
+  endTime            String
+  status             AppointmentStatus @default(PENDING)
+  isNewPatient       Boolean           @default(true)
+  symptoms           String?
+  notes              String?
+  cancellationReason String?
+  rescheduleReason   String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  patient       Patient           @relation(fields: [patientId], references: [id])
+  doctor        Doctor            @relation(fields: [doctorId], references: [id])
+  branch        Branch            @relation(fields: [branchId], references: [id])
+  service       Service?          @relation(fields: [serviceId], references: [id])
+  slot          AvailabilitySlot? @relation(fields: [slotId], references: [id])
+  prescriptions Prescription[]
+  reports       Report[]
+  invoice       Invoice?
+}
+
+model MedicalHistory {
+  id        String   @id @default(cuid())
+  patientId String
+  condition String
+  diagnosis String?
+  treatment String?
+  date      DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model Prescription {
+  id            String    @id @default(cuid())
+  patientId     String
+  doctorId      String
+  appointmentId String?
+  medicines     Json
+  instructions  String?
+  followUpDate  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  patient     Patient      @relation(fields: [patientId], references: [id])
+  doctor      Doctor       @relation(fields: [doctorId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+}
+
+model Report {
+  id            String   @id @default(cuid())
+  patientId     String
+  appointmentId String?
+  title         String
+  fileUrl       String
+  fileType      String
+  description   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  patient     Patient      @relation(fields: [patientId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+}
+
+model Invoice {
+  id            String    @id @default(cuid())
+  invoiceNo     String    @unique @default(cuid())
+  patientId     String
+  appointmentId String?   @unique
+  items         Json
+  subtotal      Float
+  tax           Float     @default(0)
+  discount      Float     @default(0)
+  total         Float
+  isPaid        Boolean   @default(false)
+  paidAt        DateTime?
+  paymentMode   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  patient     Patient      @relation(fields: [patientId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String
+  isRead    Boolean  @default(false)
+  data      Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  to        String
+  subject   String
+  status    String
+  error     String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  name        String
+  photo       String?
+  rating      Int
+  review      String
+  service     String?
+  videoUrl    String?
+  isPublished Boolean  @default(false)
+  isFeatured  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Blog {
+  id          String    @id @default(cuid())
+  title       String
+  slug        String    @unique
+  excerpt     String?
+  content     String
+  image       String?
+  author      String
+  category    String?
+  tags        String?
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+  metaTitle   String?
+  metaDesc    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  name        String
+  rating      Int
+  comment     String
+  source      String   @default("google")
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model GalleryImage {
+  id          String   @id @default(cuid())
+  title       String?
+  url         String
+  category    String?
+  isBefore    Boolean  @default(false)
+  isAfter     Boolean  @default(false)
+  pairId      String?
+  sortOrder   Int      @default(0)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model WaitingList {
+  id            String    @id @default(cuid())
+  patientName   String
+  phone         String
+  email         String?
+  serviceId     String?
+  doctorId      String?
+  branchId      String?
+  preferredDate DateTime?
+  status        String    @default("waiting")
+  createdAt     DateTime  @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String?
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Newsletter {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  isActive     Boolean  @default(true)
+  subscribedAt DateTime @default(now())
+}
+
+model SiteSettings {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
